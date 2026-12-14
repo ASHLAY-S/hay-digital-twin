@@ -1,0 +1,986 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HAYY | حي — Boulevard Riyadh City Digital Twin</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #0a0806; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Inter', sans-serif;
+    color: #f0ebe0; -webkit-font-smoothing: antialiased;
+  }
+  #scene { position: fixed; inset: 0; display: block; cursor: grab; }
+  #scene:active { cursor: grabbing; }
+
+  /* ===== POSTER (poster-first intro) ===== */
+  #poster {
+    position: fixed; inset: 0; z-index: 50;
+    background: linear-gradient(180deg,
+      #140a06 0%, #2a1408 12%, #4a2410 28%, #7a3d18 45%,
+      #b86a2e 62%, #d49550 78%, #e8bd80 90%, #f0d4a8 100%);
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden;
+    transition: opacity 1.4s cubic-bezier(0.4, 0, 0.2, 1);
+    pointer-events: none;
+  }
+  #poster.fade { opacity: 0; }
+  #poster.done { display: none; }
+
+  /* captured live-frame gets swapped in as bg once scene is drawn */
+  #poster-bg {
+    position: absolute; inset: 0;
+    background-size: cover; background-position: center;
+    opacity: 0; transition: opacity 0.8s ease-out;
+  }
+  #poster-bg.ready { opacity: 1; }
+
+  /* subtle vignette so logo stays legible over any bg */
+  #poster::after {
+    content: ''; position: absolute; inset: 0;
+    background: radial-gradient(ellipse at center,
+      rgba(0,0,0,0) 30%, rgba(0,0,0,0.55) 100%);
+    pointer-events: none;
+  }
+
+  .poster-content {
+    position: relative; z-index: 2;
+    text-align: center; padding: 0 24px;
+  }
+  .poster-logo {
+    font-size: clamp(48px, 8vw, 96px);
+    font-weight: 700; letter-spacing: 0.06em;
+    color: #fff;
+    text-shadow: 0 6px 40px rgba(0,0,0,0.55), 0 2px 6px rgba(0,0,0,0.4);
+    animation: posterIn 1.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .poster-logo span {
+    color: #d4af37; font-weight: 400; margin-left: 8px;
+  }
+  .poster-sub {
+    margin-top: 16px;
+    font-size: clamp(11px, 1.4vw, 15px);
+    letter-spacing: 0.34em; text-transform: uppercase;
+    color: rgba(255,255,255,0.9);
+    text-shadow: 0 2px 12px rgba(0,0,0,0.5);
+    animation: posterIn 1.4s cubic-bezier(0.16, 1, 0.3, 1) 0.25s both;
+  }
+  .poster-tag {
+    margin-top: 26px;
+    display: inline-block; padding: 7px 20px;
+    border: 1px solid rgba(212,175,55,0.55);
+    border-radius: 22px;
+    font-size: 10px; letter-spacing: 0.28em;
+    text-transform: uppercase; color: #d4af37;
+    background: rgba(0,0,0,0.25);
+    backdrop-filter: blur(6px);
+    animation: posterIn 1.4s cubic-bezier(0.16, 1, 0.3, 1) 0.5s both;
+  }
+  @keyframes posterIn {
+    from { opacity: 0; transform: translateY(24px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ===== HUD (unchanged from previous build) ===== */
+  .hud { position: fixed; z-index: 10; pointer-events: none; }
+  .hud > * { pointer-events: auto; }
+
+  .brand { top: 24px; left: 24px; }
+  .brand-logo {
+    display: flex; align-items: baseline; gap: 10px;
+    font-size: 26px; font-weight: 700; letter-spacing: 0.04em; color: #fff;
+    text-shadow: 0 2px 14px rgba(0,0,0,0.7);
+  }
+  .brand-logo .ar { color: #d4af37; font-weight: 500; }
+  .brand-sub {
+    margin-top: 4px; font-size: 10px; letter-spacing: 0.22em;
+    text-transform: uppercase; color: rgba(240,235,224,0.6);
+    text-shadow: 0 1px 6px rgba(0,0,0,0.7);
+  }
+
+  .kpi { top: 24px; right: 24px; display: flex; flex-direction: column; gap: 8px; min-width: 210px; }
+  .kpi-card {
+    background: rgba(15,20,25,0.78); backdrop-filter: blur(14px);
+    border: 1px solid rgba(212,175,55,0.22); border-radius: 8px;
+    padding: 9px 14px; display: flex; justify-content: space-between; align-items: center;
+  }
+  .kpi-label { font-size: 9px; letter-spacing: 0.14em; text-transform: uppercase; color: rgba(240,235,224,0.55); }
+  .kpi-value { font-size: 15px; font-weight: 600; color: #d4af37; font-variant-numeric: tabular-nums; }
+
+  .timeline {
+    bottom: 24px; left: 50%; transform: translateX(-50%);
+    width: min(620px, 82vw);
+    background: rgba(15,20,25,0.88); backdrop-filter: blur(14px);
+    border: 1px solid rgba(212,175,55,0.25); border-radius: 12px;
+    padding: 14px 20px 12px;
+  }
+  .timeline-header {
+    display: flex; justify-content: space-between; margin-bottom: 10px;
+    font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase;
+    color: rgba(240,235,224,0.6);
+  }
+  .timeline-date { color: #d4af37; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: 0.08em; }
+  .timeline input[type="range"] {
+    width: 100%; -webkit-appearance: none; appearance: none;
+    height: 4px; background: rgba(255,255,255,0.14); border-radius: 2px; outline: none;
+  }
+  .timeline input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 16px; height: 16px; background: #d4af37;
+    border-radius: 50%; cursor: pointer; box-shadow: 0 0 12px rgba(212,175,55,0.7);
+  }
+  .timeline input[type="range"]::-moz-range-thumb {
+    width: 16px; height: 16px; background: #d4af37; border: none; border-radius: 50%;
+    cursor: pointer; box-shadow: 0 0 12px rgba(212,175,55,0.7);
+  }
+  .timeline-markers {
+    display: flex; justify-content: space-between; margin-top: 6px;
+    font-size: 9px; letter-spacing: 0.08em; color: rgba(240,235,224,0.38);
+  }
+
+  .info-panel {
+    top: 24px; right: 24px; width: 330px; max-height: calc(100vh - 220px);
+    overflow-y: auto;
+    background: rgba(15,20,25,0.94); backdrop-filter: blur(16px);
+    border: 1px solid rgba(212,175,55,0.32); border-radius: 12px;
+    padding: 20px;
+    transform: translateX(400px); opacity: 0;
+    transition: transform 0.4s cubic-bezier(0.16,1,0.3,1), opacity 0.3s;
+    pointer-events: none;
+  }
+  .info-panel.visible { transform: translateX(0); opacity: 1; pointer-events: auto; }
+  .info-panel::-webkit-scrollbar { width: 4px; }
+  .info-panel::-webkit-scrollbar-thumb { background: rgba(212,175,55,0.3); border-radius: 2px; }
+
+  .info-close {
+    position: absolute; top: 12px; right: 12px;
+    width: 28px; height: 28px; border-radius: 6px;
+    background: rgba(255,255,255,0.05); border: none;
+    color: rgba(240,235,224,0.6); cursor: pointer; font-size: 16px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .info-close:hover { background: rgba(212,175,55,0.2); color: #d4af37; }
+
+  .info-title { font-size: 19px; font-weight: 600; color: #fff; margin-bottom: 3px; padding-right: 34px; }
+  .info-subtitle {
+    font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase;
+    color: rgba(240,235,224,0.5); margin-bottom: 18px;
+  }
+  .info-row {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 7px 0; border-bottom: 1px solid rgba(255,255,255,0.06);
+    font-size: 13px;
+  }
+  .info-row:last-of-type { border-bottom: none; }
+  .info-row .label { color: rgba(240,235,224,0.6); font-size: 12px; }
+  .info-row .value { color: #f0ebe0; font-weight: 500; font-variant-numeric: tabular-nums; font-size: 13px; }
+  .info-row .value.accent { color: #d4af37; }
+  .info-row .value.warn { color: #e8a800; }
+  .info-row .value.ok { color: #6bc275; }
+
+  .info-progress { margin-top: 14px; }
+  .info-progress-label {
+    display: flex; justify-content: space-between; font-size: 11px;
+    color: rgba(240,235,224,0.6); margin-bottom: 6px;
+  }
+  .info-progress-label b { color: #d4af37; font-variant-numeric: tabular-nums; }
+  .info-progress-bar { height: 5px; background: rgba(255,255,255,0.08); border-radius: 3px; overflow: hidden; }
+  .info-progress-fill {
+    height: 100%; background: linear-gradient(90deg, #d4af37, #f0d060);
+    border-radius: 3px; transition: width 0.4s;
+  }
+
+  .layers {
+    bottom: 24px; right: 24px;
+    background: rgba(15,20,25,0.88); backdrop-filter: blur(14px);
+    border: 1px solid rgba(212,175,55,0.25); border-radius: 8px;
+    padding: 8px; display: flex; flex-direction: column; gap: 2px;
+  }
+  .layer-title {
+    font-size: 9px; letter-spacing: 0.14em; text-transform: uppercase;
+    color: rgba(240,235,224,0.45); padding: 4px 10px 6px;
+  }
+  .layer-toggle {
+    display: flex; align-items: center; gap: 9px; padding: 6px 10px;
+    font-size: 12px; color: rgba(240,235,224,0.85); cursor: pointer;
+    border-radius: 4px; user-select: none; transition: background 0.15s;
+  }
+  .layer-toggle:hover { background: rgba(255,255,255,0.05); }
+  .layer-toggle input { accent-color: #d4af37; cursor: pointer; margin: 0; }
+  .layer-swatch { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
+
+  .help {
+    bottom: 24px; left: 24px; font-size: 10px;
+    color: rgba(240,235,224,0.4); line-height: 1.9;
+    text-shadow: 0 1px 5px rgba(0,0,0,0.7);
+  }
+  .help b { color: rgba(240,235,224,0.7); font-weight: 500; }
+
+  .tooltip {
+    position: fixed; background: rgba(15,20,25,0.96); backdrop-filter: blur(10px);
+    border: 1px solid rgba(212,175,55,0.4); border-radius: 6px;
+    padding: 5px 10px; font-size: 11px; color: #f0ebe0;
+    pointer-events: none; opacity: 0; transition: opacity 0.15s;
+    z-index: 20; white-space: nowrap;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+  }
+  .tooltip.visible { opacity: 1; }
+  .tooltip b { color: #d4af37; }
+
+  .compass {
+    position: fixed; bottom: 96px; right: 24px;
+    width: 44px; height: 44px;
+    background: rgba(15,20,25,0.88); backdrop-filter: blur(14px);
+    border: 1px solid rgba(212,175,55,0.25); border-radius: 50%;
+    display: flex; align-items: center; justify-content: center; z-index: 10;
+  }
+  .compass-n { position: absolute; top: 4px; font-size: 9px; font-weight: 700; color: #d4af37; letter-spacing: 0.05em; }
+  .compass-needle { width: 2px; height: 20px; background: linear-gradient(to bottom, #d4af37 50%, rgba(240,235,224,0.3) 50%); border-radius: 1px; }
+
+  .info-panel.visible ~ .kpi { opacity: 0; pointer-events: none; }
+</style>
+</head>
+<body>
+
+<canvas id="scene"></canvas>
+
+<!-- ============ POSTER-FIRST INTRO (Neon Monsoon pattern) ============ -->
+<div id="poster" aria-hidden="true">
+  <div id="poster-bg"></div>
+  <div class="poster-content">
+    <div class="poster-logo">HAYY<span>| حي</span></div>
+    <div class="poster-sub">Boulevard Riyadh City</div>
+    <div class="poster-tag">Digital Twin · Construction Platform</div>
+  </div>
+</div>
+
+<div class="hud brand">
+  <div class="brand-logo">HAYY <span class="ar">| حي</span></div>
+  <div class="brand-sub">Boulevard Riyadh City · Digital Twin</div>
+</div>
+
+<div class="hud kpi" id="kpi">
+  <div class="kpi-card"><span class="kpi-label">Programme</span><span class="kpi-value" id="kpi-prog">—</span></div>
+  <div class="kpi-card"><span class="kpi-label">Active plots</span><span class="kpi-value" id="kpi-plots">4</span></div>
+  <div class="kpi-card"><span class="kpi-label">Open issues</span><span class="kpi-value" id="kpi-issues">—</span></div>
+</div>
+
+<div class="hud timeline">
+  <div class="timeline-header">
+    <span>Timeline · Simulation date</span>
+    <span class="timeline-date" id="tl-date">—</span>
+  </div>
+  <input type="range" id="tl-slider" min="0" max="1000" value="1000" step="1">
+  <div class="timeline-markers">
+    <span>Q1 2024</span><span>Q3 2024</span><span>Q1 2025</span><span>Q3 2025</span><span>Handover</span>
+  </div>
+</div>
+
+<div class="hud info-panel" id="info-panel">
+  <button class="info-close" id="info-close">×</button>
+  <div class="info-title" id="info-title">—</div>
+  <div class="info-subtitle" id="info-subtitle">—</div>
+  <div id="info-body"></div>
+</div>
+
+<div class="hud layers">
+  <div class="layer-title">Layers</div>
+  <label class="layer-toggle"><input type="checkbox" id="lyr-bim" checked><span class="layer-swatch" style="background:#d4af37"></span>BIM geometry</label>
+  <label class="layer-toggle"><input type="checkbox" id="lyr-cranes" checked><span class="layer-swatch" style="background:#e8a800"></span>Cranes & temp</label>
+  <label class="layer-toggle"><input type="checkbox" id="lyr-palms" checked><span class="layer-swatch" style="background:#4a6a30"></span>Landscape</label>
+  <label class="layer-toggle"><input type="checkbox" id="lyr-sensors" checked><span class="layer-swatch" style="background:#4a9eff"></span>IoT sensors</label>
+</div>
+
+<div class="compass">
+  <div class="compass-n">N</div>
+  <div class="compass-needle" id="compass-needle"></div>
+</div>
+
+<div class="hud help">
+  <b>Drag</b> orbit · <b>Scroll</b> zoom · <b>Right-drag</b> pan · <b>Click building</b> inspect · <b>Slider</b> time machine
+</div>
+
+<div class="tooltip" id="tooltip"></div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* ============================================================
+   RENDERER & SCENE
+   ============================================================ */
+const canvas = document.getElementById('scene');
+const renderer = new THREE.WebGLRenderer({
+  canvas, antialias: true, powerPreference: 'high-performance',
+  preserveDrawingBuffer: true,   // needed so we can capture a still for the poster
+});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.localClippingEnabled = true;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.5, 2500);
+
+/* camera "arrival" — start high & far, end at final framing */
+const CAM_FINAL_POS    = new THREE.Vector3(95, 70, 130);
+const CAM_FINAL_TARGET = new THREE.Vector3(0, 22, 0);
+const CAM_INTRO_POS    = new THREE.Vector3(210, 140, 280);
+const CAM_INTRO_TARGET = new THREE.Vector3(0, 40, 0);
+camera.position.copy(CAM_INTRO_POS);
+
+const controls = new OrbitControls(camera, canvas);
+controls.target.copy(CAM_INTRO_TARGET);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.maxPolarAngle = Math.PI / 2.15;
+controls.minDistance = 25;
+controls.maxDistance = 420;
+controls.enabled = false;          // locked during intro
+controls.update();
+
+/* ============================================================
+   LIGHTING — Riyadh afternoon
+   ============================================================ */
+const sun = new THREE.DirectionalLight(0xffe2b4, 3.2);
+sun.position.set(120, 130, 80);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -160;
+sun.shadow.camera.right = 160;
+sun.shadow.camera.top = 160;
+sun.shadow.camera.bottom = -160;
+sun.shadow.camera.near = 1;
+sun.shadow.camera.far = 500;
+sun.shadow.bias = -0.0006;
+sun.shadow.normalBias = 0.05;
+scene.add(sun);
+scene.add(new THREE.HemisphereLight(0xb0d0e8, 0xd8c0a0, 0.7));
+scene.add(new THREE.AmbientLight(0xffffff, 0.12));
+
+/* ============================================================
+   SKY + FOG
+   ============================================================ */
+function makeSky() {
+  const c = document.createElement('canvas');
+  c.width = 2; c.height = 512;
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, 512);
+  g.addColorStop(0.00, '#4a7db4');
+  g.addColorStop(0.30, '#8fb9dc');
+  g.addColorStop(0.55, '#d4cdbb');
+  g.addColorStop(0.72, '#e8d0a4');
+  g.addColorStop(0.85, '#dab07a');
+  g.addColorStop(1.00, '#c8a878');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 2, 512);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.Mesh(
+    new THREE.SphereGeometry(800, 32, 16),
+    new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, depthWrite: false, fog: false })
+  );
+}
+scene.add(makeSky());
+scene.fog = new THREE.FogExp2(0xd9c9a8, 0.0016);
+
+/* ============================================================
+   PROCEDURAL TEXTURES
+   ============================================================ */
+function makeSandTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#c9b795'; ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 6000; i++) {
+    const x = Math.random() * 256, y = Math.random() * 256;
+    const v = (Math.random() - 0.5) * 34;
+    ctx.fillStyle = `rgba(${180 + v}, ${158 + v}, ${128 + v}, 0.35)`;
+    ctx.fillRect(x, y, 1.5, 1.5);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(24, 24);
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  return tex;
+}
+function makeCurtainWallTile(tint = 'cool') {
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 128;
+  const ctx = c.getContext('2d');
+  const gs = tint === 'warm' ? ['#4a4030', '#6a5a40', '#3a3228'] : ['#2f3d4c', '#4f6076', '#26323e'];
+  const gg = ctx.createLinearGradient(0, 0, 0, 100);
+  gg.addColorStop(0, gs[0]); gg.addColorStop(0.5, gs[1]); gg.addColorStop(1, gs[2]);
+  ctx.fillStyle = gg; ctx.fillRect(0, 0, 128, 100);
+  const rg = ctx.createLinearGradient(0, 0, 128, 100);
+  rg.addColorStop(0, 'rgba(255,255,255,0.14)');
+  rg.addColorStop(0.4, 'rgba(255,255,255,0)');
+  rg.addColorStop(1, 'rgba(255,255,255,0.06)');
+  ctx.fillStyle = rg; ctx.fillRect(0, 0, 128, 100);
+  ctx.fillStyle = '#9c8f76'; ctx.fillRect(0, 100, 128, 28);
+  ctx.fillStyle = '#8a7d64'; ctx.fillRect(0, 100, 128, 3);
+  ctx.fillStyle = '#2a2a2a';
+  ctx.fillRect(0, 0, 4, 128); ctx.fillRect(0, 0, 128, 3);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 16;
+  return tex;
+}
+function makeConcreteTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#a8a094'; ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 3000; i++) {
+    const x = Math.random() * 256, y = Math.random() * 256;
+    const v = (Math.random() - 0.5) * 24;
+    ctx.fillStyle = `rgba(${168 + v}, ${160 + v}, ${148 + v}, 0.4)`;
+    ctx.fillRect(x, y, 2, 2);
+  }
+  ctx.strokeStyle = 'rgba(120,112,100,0.25)'; ctx.lineWidth = 1;
+  for (let y = 0; y < 256; y += 64) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(256, y); ctx.stroke(); }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 3);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+const sandTex = makeSandTexture();
+const concreteTex = makeConcreteTexture();
+
+/* ============================================================
+   GROUND, ROAD, PLAZA
+   ============================================================ */
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(1200, 1200, 1, 1),
+  new THREE.MeshStandardMaterial({ map: sandTex, roughness: 0.96, metalness: 0.0 })
+);
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+
+const road = new THREE.Mesh(
+  new THREE.PlaneGeometry(24, 400),
+  new THREE.MeshStandardMaterial({ color: 0x3a3833, roughness: 0.85 })
+);
+road.rotation.x = -Math.PI / 2; road.position.y = 0.02; road.receiveShadow = true; scene.add(road);
+
+const lineMat = new THREE.MeshBasicMaterial({ color: 0xd4c8a0 });
+for (const x of [-11.5, 11.5]) {
+  const line = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 400), lineMat);
+  line.rotation.x = -Math.PI / 2; line.position.set(x, 0.03, 0); scene.add(line);
+}
+const plazaMat = new THREE.MeshStandardMaterial({ color: 0xb8a888, roughness: 0.9 });
+for (const z of [-60, 0, 60]) {
+  const plaza = new THREE.Mesh(new THREE.PlaneGeometry(80, 18), plazaMat);
+  plaza.rotation.x = -Math.PI / 2; plaza.position.set(0, 0.015, z); plaza.receiveShadow = true; scene.add(plaza);
+}
+
+/* ============================================================
+   BUILDING CLASS
+   ============================================================ */
+class Building {
+  constructor(cfg) {
+    this.cfg = cfg;
+    this.group = new THREE.Group();
+    this.group.userData.isBuilding = true;
+    this.group.userData.data = cfg;
+    this.group.position.set(cfg.x, 0, cfg.z);
+    this.clipPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1000);
+    this.materials = [];
+    this.buildGeometry();
+    this.applyClipPlane();
+  }
+  registerMat(m) { m.clippingPlanes = [this.clipPlane]; m.clipShadows = true; this.materials.push(m); return m; }
+  buildGeometry() {
+    const { width, depth, floors, floorHeight, tint } = this.cfg;
+    const H = floors * floorHeight;
+
+    const foundMat = this.registerMat(new THREE.MeshStandardMaterial({
+      map: concreteTex.clone(), color: 0xa89a84, roughness: 0.92,
+    }));
+    foundMat.map.repeat.set(Math.round(width / 4), Math.round(depth / 4));
+    const found = new THREE.Mesh(new THREE.BoxGeometry(width + 2, 1.4, depth + 2), foundMat);
+    found.position.y = 0.7; found.castShadow = true; found.receiveShadow = true;
+    this.group.add(found);
+
+    const structMat = this.registerMat(new THREE.MeshStandardMaterial({
+      map: concreteTex.clone(), color: 0xb0a894, roughness: 0.9,
+    }));
+    structMat.map.repeat.set(2, 2);
+    const colsX = Math.max(2, Math.round(width / 6));
+    const colsZ = Math.max(2, Math.round(depth / 6));
+    const colPositions = [];
+    for (let i = 0; i < colsX; i++) for (let j = 0; j < colsZ; j++) {
+      colPositions.push([
+        -width / 2 + 0.6 + i * ((width - 1.2) / (colsX - 1)),
+        -depth / 2 + 0.6 + j * ((depth - 1.2) / (colsZ - 1))
+      ]);
+    }
+    for (let f = 0; f <= floors; f++) {
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(width, 0.35, depth), structMat);
+      slab.position.y = f * floorHeight + 0.35 / 2;
+      slab.castShadow = true; slab.receiveShadow = true;
+      this.group.add(slab);
+    }
+    for (let f = 0; f < floors; f++) {
+      const y0 = f * floorHeight + 0.35, colH = floorHeight - 0.35;
+      for (const [cx, cz] of colPositions) {
+        const col = new THREE.Mesh(new THREE.BoxGeometry(0.45, colH, 0.45), structMat);
+        col.position.set(cx, y0 + colH / 2, cz);
+        col.castShadow = true;
+        this.group.add(col);
+      }
+    }
+
+    const tile = makeCurtainWallTile(tint || 'cool');
+    const makeWallMat = (repX, repY) => {
+      const t = tile.clone(); t.needsUpdate = true;
+      t.repeat.set(repX, repY);
+      return this.registerMat(new THREE.MeshStandardMaterial({
+        map: t, roughness: 0.28, metalness: 0.55, color: 0xffffff,
+      }));
+    };
+    const wallFront = makeWallMat(width / 4, floors);
+    const wallSide  = makeWallMat(depth / 4, floors);
+    const roofMat   = this.registerMat(new THREE.MeshStandardMaterial({ color: 0x8a7d68, roughness: 0.9 }));
+    const envH = floors * floorHeight;
+    const envBox = new THREE.Mesh(
+      new THREE.BoxGeometry(width + 0.1, envH, depth + 0.1),
+      [wallSide, wallSide, roofMat, roofMat, wallFront, wallFront]
+    );
+    envBox.position.y = 0.35 + envH / 2;
+    envBox.castShadow = true; envBox.receiveShadow = true;
+    this.group.add(envBox);
+
+    const parapetMat = this.registerMat(new THREE.MeshStandardMaterial({ color: 0x8a7d68, roughness: 0.9 }));
+    const parapet = new THREE.Mesh(new THREE.BoxGeometry(width + 0.4, 1.8, depth + 0.4), parapetMat);
+    parapet.position.y = 0.35 + envH + 0.9; parapet.castShadow = true;
+    this.group.add(parapet);
+
+    const roofWell = new THREE.Mesh(new THREE.BoxGeometry(width - 2, 0.2, depth - 2),
+      new THREE.MeshStandardMaterial({ color: 0x5a5448, roughness: 0.95 }));
+    roofWell.material.clippingPlanes = [this.clipPlane];
+    roofWell.position.y = 0.35 + envH + 0.1;
+    this.group.add(roofWell);
+
+    const hvacMat = this.registerMat(new THREE.MeshStandardMaterial({ color: 0x5a5a5a, roughness: 0.7, metalness: 0.4 }));
+    const hvacCount = Math.max(2, Math.floor(width / 10));
+    for (let i = 0; i < hvacCount; i++) {
+      const hvac = new THREE.Mesh(new THREE.BoxGeometry(3, 1.6, 3), hvacMat);
+      hvac.position.set(
+        -width / 2 + 4 + i * ((width - 8) / Math.max(1, hvacCount - 1)),
+        0.35 + envH + 1.0, 0
+      );
+      hvac.castShadow = true; this.group.add(hvac);
+    }
+
+    const canopyMat = this.registerMat(new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.5, metalness: 0.7 }));
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(8, 0.25, 3), canopyMat);
+    canopy.position.set(0, 3.2, depth / 2 + 1.5);
+    canopy.castShadow = true; this.group.add(canopy);
+
+    const finMat = this.registerMat(new THREE.MeshStandardMaterial({ color: 0xd8d0c0, roughness: 0.6, metalness: 0.2 }));
+    for (const [sx, sz] of [[1,1],[1,-1],[-1,1],[-1,-1]]) {
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.6, envH, 0.6), finMat);
+      fin.position.set(sx * (width/2 + 0.4), 0.35 + envH/2, sz * (depth/2 + 0.4));
+      fin.castShadow = true; this.group.add(fin);
+    }
+  }
+  applyClipPlane() {
+    this.group.traverse(o => {
+      if (o.isMesh) {
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        mats.forEach(m => { m.clippingPlanes = [this.clipPlane]; m.clipShadows = true; });
+      }
+    });
+  }
+  setProgress(p) {
+    const floorsBuilt = Math.max(0, Math.min(this.cfg.floors, Math.round(p * this.cfg.floors)));
+    this.clipPlane.constant = floorsBuilt * this.cfg.floorHeight;
+    this._currentFloors = floorsBuilt;
+  }
+}
+
+/* ============================================================
+   CRANE + PALM
+   ============================================================ */
+function makeCrane(height = 70, jib = 40) {
+  const g = new THREE.Group();
+  const yellow = new THREE.MeshStandardMaterial({ color: 0xe8a800, roughness: 0.55, metalness: 0.35 });
+  const dark   = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.7, metalness: 0.5 });
+  const cable  = new THREE.MeshBasicMaterial({ color: 0x1a1a1a });
+  const seg = 3, segs = Math.floor(height / seg);
+  for (let i = 0; i < segs; i++) {
+    const t = new THREE.Mesh(new THREE.BoxGeometry(1.6, seg * 0.9, 1.6), yellow);
+    t.position.y = i * seg + seg / 2; t.castShadow = true; g.add(t);
+  }
+  const slew = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.6, 2.2), dark);
+  slew.position.y = height + 0.8; slew.castShadow = true; g.add(slew);
+  const jibMesh = new THREE.Mesh(new THREE.BoxGeometry(jib, 0.9, 0.9), yellow);
+  jibMesh.position.set(jib / 2 - 2, height + 2, 0); jibMesh.castShadow = true; g.add(jibMesh);
+  const cjib = new THREE.Mesh(new THREE.BoxGeometry(8, 0.8, 0.8), yellow);
+  cjib.position.set(-4, height + 2, 0); cjib.castShadow = true; g.add(cjib);
+  const cw = new THREE.Mesh(new THREE.BoxGeometry(3, 2, 1.8), dark);
+  cw.position.set(-6, height + 0.8, 0); cw.castShadow = true; g.add(cw);
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.2, 2.2), dark);
+  cabin.position.set(0, height + 1.2, 1.6); cabin.castShadow = true; g.add(cabin);
+  const apex = new THREE.Mesh(new THREE.ConeGeometry(0.6, 5, 4), yellow);
+  apex.position.y = height + 5.5; apex.castShadow = true; g.add(apex);
+  const trolley = new THREE.Mesh(new THREE.BoxGeometry(1, 0.6, 1), dark);
+  trolley.position.set(jib * 0.7, height + 1.6, 0); trolley.castShadow = true; g.add(trolley);
+  const cableLen = 22;
+  const cbl = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, cableLen, 6), cable);
+  cbl.position.set(jib * 0.7, height + 1.6 - cableLen / 2, 0); g.add(cbl);
+  const hook = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.2, 0.9), dark);
+  hook.position.set(jib * 0.7, height + 1.6 - cableLen - 0.6, 0); hook.castShadow = true; g.add(hook);
+  g.userData.isCrane = true;
+  return g;
+}
+function makePalm() {
+  const g = new THREE.Group();
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b5335, roughness: 0.95 });
+  const leafMat  = new THREE.MeshStandardMaterial({ color: 0x3f6a2e, roughness: 0.75, side: THREE.DoubleSide });
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.42, 6.5, 8), trunkMat);
+  trunk.position.y = 3.25; trunk.castShadow = true; g.add(trunk);
+  for (let i = 0; i < 9; i++) {
+    const angle = (i / 9) * Math.PI * 2;
+    const droop = 0.35 + Math.random() * 0.15;
+    const frond = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 0.85, 4, 1), leafMat);
+    const pos = frond.geometry.attributes.position;
+    for (let v = 0; v < pos.count; v++) {
+      const px = pos.getX(v), t = (px + 2.1) / 4.2;
+      pos.setZ(v, -Math.sin(t * Math.PI) * droop * 2.2);
+    }
+    pos.needsUpdate = true; frond.geometry.computeVertexNormals();
+    frond.position.set(Math.cos(angle) * 1.8, 6.6, Math.sin(angle) * 1.8);
+    frond.rotation.y = -angle; frond.rotation.z = 0.55;
+    frond.castShadow = true; g.add(frond);
+  }
+  return g;
+}
+
+/* ============================================================
+   BUILDINGS — Boulevard Riyadh City
+   ============================================================ */
+const buildings = [];
+const PLOTS = [
+  { id: 'A', name: 'Boulevard Tower A', subtitle: 'Mixed-use · 30 floors',
+    x: 38, z: -55, width: 22, depth: 22, floors: 30, floorHeight: 3.6, tint: 'cool',
+    startDate: 0.00, endDate: 0.45, contractor: 'Al Rajhi Construction',
+    plannedFinish: '2025-04-15', actualFinish: '2025-05-02', issues: 6 },
+  { id: 'B', name: 'Entertainment Pavilion', subtitle: 'Leisure · 12 floors',
+    x: -38, z: -55, width: 32, depth: 22, floors: 12, floorHeight: 4.0, tint: 'warm',
+    startDate: 0.05, endDate: 0.62, contractor: 'Saudi Binladin Group',
+    plannedFinish: '2025-08-20', actualFinish: '2025-10-05', issues: 11 },
+  { id: 'C', name: 'Retail Promenade Block', subtitle: 'Retail · 6 floors',
+    x: 38, z: 55, width: 44, depth: 26, floors: 6, floorHeight: 5.2, tint: 'warm',
+    startDate: 0.10, endDate: 0.78, contractor: 'Nesma & Partners',
+    plannedFinish: '2025-09-30', actualFinish: '—', issues: 4 },
+  { id: 'D', name: 'Cultural Centre', subtitle: 'Cultural · 25 floors',
+    x: -38, z: 55, width: 24, depth: 24, floors: 25, floorHeight: 3.8, tint: 'cool',
+    startDate: 0.30, endDate: 1.00, contractor: 'El Seif Engineering',
+    plannedFinish: '2026-02-28', actualFinish: '—', issues: 2 },
+];
+for (const cfg of PLOTS) { const b = new Building(cfg); scene.add(b.group); buildings.push(b); }
+
+/* ============================================================
+   CRANES / PALMS / SENSORS / TEMP
+   ============================================================ */
+const cranes = [];
+function addCrane(x, z, height, jib, rotY = 0) {
+  const c = makeCrane(height, jib);
+  c.position.set(x, 0, z); c.rotation.y = rotY;
+  scene.add(c); cranes.push(c);
+}
+addCrane(-26, -55, 78, 42, 0.3);
+addCrane( 26,  55, 92, 48, -0.6);
+addCrane(-26,  55, 60, 36, 1.2);
+
+const palmGroup = new THREE.Group();
+for (let i = 0; i < 16; i++) {
+  const z = -160 + i * 22;
+  for (const x of [-16, 16]) {
+    const p = makePalm();
+    p.position.set(x + (Math.random() - 0.5) * 1.5, 0, z + (Math.random() - 0.5) * 2);
+    p.rotation.y = Math.random() * Math.PI * 2;
+    p.scale.setScalar(0.85 + Math.random() * 0.35);
+    palmGroup.add(p);
+  }
+}
+scene.add(palmGroup);
+
+const sensorGroup = new THREE.Group();
+const sensorPositions = [];
+function addSensor(x, y, z) {
+  const g = new THREE.Group();
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.0, 24),
+    new THREE.MeshBasicMaterial({ color: 0x4a9eff, side: THREE.DoubleSide, transparent: true, opacity: 0.9 }));
+  ring.rotation.x = Math.PI / 2; g.add(ring);
+  const dot = new THREE.Mesh(new THREE.SphereGeometry(0.35, 12, 12),
+    new THREE.MeshBasicMaterial({ color: 0x4a9eff }));
+  g.add(dot);
+  g.position.set(x, y, z); sensorGroup.add(g);
+  sensorPositions.push({ g, phase: Math.random() * Math.PI * 2 });
+}
+addSensor(-26, 78, -55); addSensor( 26, 92,  55);
+addSensor( 38, 40, -55); addSensor(-38, 30, -55);
+addSensor( 38, 20,  55); addSensor(-38, 50,  55);
+scene.add(sensorGroup);
+
+const tempGroup = new THREE.Group();
+const containerMat = new THREE.MeshStandardMaterial({ color: 0x2f5a8a, roughness: 0.7, metalness: 0.3 });
+for (let i = 0; i < 6; i++) {
+  const c = new THREE.Mesh(new THREE.BoxGeometry(6, 2.6, 2.4), containerMat);
+  c.position.set(-20 + (i % 3) * 3, 1.3, -30 + Math.floor(i / 3) * 3);
+  c.castShadow = true; c.receiveShadow = true; tempGroup.add(c);
+}
+const hoardMat = new THREE.MeshStandardMaterial({ color: 0xd0d0d0, roughness: 0.8 });
+for (let i = 0; i < 20; i++) {
+  const h = new THREE.Mesh(new THREE.BoxGeometry(0.15, 2.4, 4), hoardMat);
+  h.position.set(-13, 1.2, -100 + i * 10);
+  h.castShadow = true; tempGroup.add(h);
+}
+scene.add(tempGroup);
+
+/* ============================================================
+   INTERACTION
+   ============================================================ */
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+const boxHelper = new THREE.Box3Helper(new THREE.Box3(), 0xd4af37);
+boxHelper.visible = false; scene.add(boxHelper);
+const tooltip = document.getElementById('tooltip');
+const infoPanel = document.getElementById('info-panel');
+let hoveredBuilding = null, selectedBuilding = null;
+
+function findBuilding(obj) {
+  let p = obj;
+  while (p && !p.userData.isBuilding) p = p.parent;
+  return p ? buildings.find(b => b.group === p) : null;
+}
+canvas.addEventListener('pointermove', (e) => {
+  pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+  pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  raycaster.setFromCamera(pointer, camera);
+  const meshes = [];
+  buildings.forEach(b => b.group.traverse(o => { if (o.isMesh) meshes.push(o); }));
+  const hits = raycaster.intersectObjects(meshes, false);
+  let found = null;
+  if (hits.length > 0) found = findBuilding(hits[0].object);
+  if (found !== hoveredBuilding) {
+    hoveredBuilding = found;
+    if (found) {
+      boxHelper.box.setFromObject(found.group);
+      boxHelper.visible = true;
+      tooltip.innerHTML = `<b>${found.cfg.name}</b> · click to inspect`;
+      tooltip.classList.add('visible');
+    } else {
+      boxHelper.visible = false;
+      tooltip.classList.remove('visible');
+    }
+  }
+  if (hoveredBuilding) {
+    tooltip.style.left = (e.clientX + 14) + 'px';
+    tooltip.style.top  = (e.clientY + 14) + 'px';
+  }
+  canvas.style.cursor = hoveredBuilding ? 'pointer' : 'grab';
+});
+canvas.addEventListener('pointerdown', () => {
+  if (hoveredBuilding) { selectedBuilding = hoveredBuilding; openInfo(selectedBuilding); }
+  else if (selectedBuilding) { selectedBuilding = null; infoPanel.classList.remove('visible'); }
+});
+
+/* ============================================================
+   INFO PANEL
+   ============================================================ */
+function openInfo(b) {
+  const c = b.cfg;
+  document.getElementById('info-title').textContent = c.name;
+  document.getElementById('info-subtitle').textContent = c.subtitle;
+  const progress = getProgressAt(globalProgress, c);
+  const phase = phaseLabel(progress);
+  document.getElementById('info-body').innerHTML = `
+    <div class="info-progress">
+      <div class="info-progress-label"><span>Construction progress</span><b>${Math.round(progress * 100)}%</b></div>
+      <div class="info-progress-bar"><div class="info-progress-fill" style="width:${progress * 100}%"></div></div>
+    </div>
+    <div class="info-row"><span class="label">Phase</span><span class="value accent">${phase}</span></div>
+    <div class="info-row"><span class="label">Floors built</span><span class="value">${b._currentFloors ?? 0} / ${c.floors}</span></div>
+    <div class="info-row"><span class="label">Contractor</span><span class="value">${c.contractor}</span></div>
+    <div class="info-row"><span class="label">Planned finish</span><span class="value">${c.plannedFinish}</span></div>
+    <div class="info-row"><span class="label">Forecast finish</span><span class="value ${c.actualFinish === '—' ? '' : 'warn'}">${c.actualFinish}</span></div>
+    <div class="info-row"><span class="label">Open issues</span><span class="value ${c.issues > 8 ? 'warn' : 'ok'}">${c.issues}</span></div>
+    <div class="info-row"><span class="label">Last capture</span><span class="value">2025-11-18</span></div>
+    <div class="info-row"><span class="label">Reality mesh</span><span class="value ok">Synced</span></div>
+  `;
+  infoPanel.classList.add('visible');
+}
+document.getElementById('info-close').addEventListener('click', () => {
+  infoPanel.classList.remove('visible'); selectedBuilding = null;
+});
+
+/* ============================================================
+   TIME MACHINE
+   ============================================================ */
+let globalProgress = 1.0;
+const TL_START = new Date('2024-01-01').getTime();
+const TL_END   = new Date('2026-06-30').getTime();
+function getProgressAt(g, cfg) {
+  const local = (g - cfg.startDate) / Math.max(0.001, (cfg.endDate - cfg.startDate));
+  return Math.max(0, Math.min(1, local));
+}
+function phaseLabel(p) {
+  if (p <= 0.02) return 'Not started';
+  if (p < 0.22) return 'Foundation';
+  if (p < 0.55) return 'Structure';
+  if (p < 0.85) return 'Envelope';
+  if (p < 0.999) return 'Fit-out';
+  return 'Complete';
+}
+const tlSlider = document.getElementById('tl-slider');
+const tlDate = document.getElementById('tl-date');
+const kpiProg = document.getElementById('kpi-prog');
+const kpiIssues = document.getElementById('kpi-issues');
+function applyTimeline() {
+  buildings.forEach(b => b.setProgress(getProgressAt(globalProgress, b.cfg)));
+  const d = new Date(TL_START + (TL_END - TL_START) * globalProgress);
+  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  tlDate.textContent = `${months[d.getMonth()]} ${d.getFullYear()}`;
+  const active = buildings.filter(b => getProgressAt(globalProgress, b.cfg) > 0.02);
+  const avg = active.length
+    ? active.reduce((s, b) => s + getProgressAt(globalProgress, b.cfg), 0) / active.length : 0;
+  kpiProg.textContent = Math.round(avg * 100) + '%';
+  document.getElementById('kpi-plots').textContent = active.length;
+  kpiIssues.textContent = buildings.reduce((s, b) => s + Math.round(b.cfg.issues * getProgressAt(globalProgress, b.cfg)), 0);
+  if (selectedBuilding) openInfo(selectedBuilding);
+}
+tlSlider.addEventListener('input', () => { globalProgress = tlSlider.value / 1000; applyTimeline(); });
+
+/* ============================================================
+   LAYER TOGGLES
+   ============================================================ */
+document.getElementById('lyr-bim').addEventListener('change', e => buildings.forEach(b => b.group.visible = e.target.checked));
+document.getElementById('lyr-cranes').addEventListener('change', e => { cranes.forEach(c => c.visible = e.target.checked); tempGroup.visible = e.target.checked; });
+document.getElementById('lyr-palms').addEventListener('change', e => palmGroup.visible = e.target.checked);
+document.getElementById('lyr-sensors').addEventListener('change', e => sensorGroup.visible = e.target.checked);
+
+/* ============================================================
+   COMPASS
+   ============================================================ */
+const compassNeedle = document.getElementById('compass-needle');
+function updateCompass() {
+  const dir = new THREE.Vector3();
+  camera.getWorldDirection(dir);
+  const yaw = Math.atan2(dir.x, dir.z);
+  compassNeedle.style.transform = `rotate(${yaw * 180 / Math.PI}deg)`;
+}
+
+/* ============================================================
+   POSTER-FIRST INTRO  (Neon Monsoon pattern)
+   ─────────────────────────────────────────────────────────────
+   1. #poster (gradient + logo) is visible the moment the page opens
+   2. after the first successful render we capture the live canvas
+      to a data URL and swap it into #poster-bg  →  the intro now
+      shows the *actual* first frame, not a placeholder
+   3. brief hold, then poster fades away  →  live canvas underneath
+   4. simultaneously the camera does a slow arrival dolly-in
+   ============================================================ */
+const posterEl  = document.getElementById('poster');
+const posterBg  = document.getElementById('poster-bg');
+let introActive = true;
+let introT      = 0;
+
+function capturePosterStill() {
+  try {
+    // render one frame, grab it as PNG, use as poster background
+    renderer.render(scene, camera);
+    const dataUrl = renderer.domElement.toDataURL('image/png');
+    posterBg.style.backgroundImage = `url(${dataUrl})`;
+    // let the image decode, then fade in over the gradient
+    requestAnimationFrame(() => posterBg.classList.add('ready'));
+  } catch (err) {
+    console.warn('[HAYY] poster capture failed, falling back to gradient:', err);
+  }
+}
+
+function startCameraArrival() {
+  introActive = true;
+  introT = 0;
+  camera.position.copy(CAM_INTRO_POS);
+  controls.target.copy(CAM_INTRO_TARGET);
+  controls.enabled = false;
+}
+
+function endIntro() {
+  // fade poster out → reveals live canvas + camera move
+  posterEl.classList.add('fade');
+  setTimeout(() => posterEl.classList.add('done'), 1500);
+  startCameraArrival();
+}
+
+// Let the browser paint the poster + logo animation before we
+// take the still and start the fade. 900ms ≈ how long a human
+// reads the title; matches Neon Monsoon's "hold then fade" feel.
+requestAnimationFrame(() => {
+  capturePosterStill();
+  setTimeout(endIntro, 900);
+});
+
+/* user can cut the intro short */
+canvas.addEventListener('pointerdown', () => {
+  if (introActive) { introActive = false; controls.enabled = true; }
+}, { once: true });
+
+/* ============================================================
+   ANIMATION LOOP
+   ============================================================ */
+const clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  const t = clock.getElapsedTime();
+
+  // camera arrival dolly
+  if (introActive) {
+    introT = Math.min(1, introT + 0.006);
+    const e = 1 - Math.pow(1 - introT, 3);          // ease-out cubic
+    camera.position.lerpVectors(CAM_INTRO_POS, CAM_FINAL_POS, e);
+    controls.target.lerpVectors(CAM_INTRO_TARGET, CAM_FINAL_TARGET, e);
+    if (introT >= 1) { introActive = false; controls.enabled = true; }
+  }
+
+  cranes.forEach((c, i) => { c.rotation.y += 0.0012 * (i % 2 === 0 ? 1 : -1); });
+  sensorPositions.forEach(s => {
+    const pulse = 0.5 + 0.5 * Math.sin(t * 2 + s.phase);
+    s.g.scale.setScalar(1 + pulse * 0.4);
+  });
+
+  controls.update();
+  updateCompass();
+  renderer.render(scene, camera);
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+/* ============================================================
+   BOOT
+   ============================================================ */
+applyTimeline();
+animate();
+</script>
+</body>
+</html>
