@@ -238,6 +238,8 @@
   .compass-needle { width: 2px; height: 20px; background: linear-gradient(to bottom, #d4af37 50%, rgba(240,235,224,0.3) 50%); border-radius: 1px; }
 
   .info-panel.visible ~ .kpi { opacity: 0; pointer-events: none; }
+
+.live-context{position:fixed;left:24px;top:92px;z-index:12;display:flex;flex-direction:column;gap:7px;min-width:218px;padding:11px 14px;border:1px solid rgba(212,175,55,.24);border-radius:9px;background:rgba(12,14,16,.72);backdrop-filter:blur(14px);color:#f0ebe0;box-shadow:0 8px 28px rgba(0,0,0,.18);pointer-events:none}.live-context .lc-top{display:flex;justify-content:space-between;gap:16px;align-items:center}.live-context .lc-label{color:rgba(240,235,224,.48);font-size:9px;letter-spacing:.16em;text-transform:uppercase}.live-context .lc-time{color:#d4af37;font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}.live-context .lc-meta{display:flex;gap:14px;font-size:11px;color:rgba(240,235,224,.78)}.live-context .lc-status{font-size:9px;letter-spacing:.1em;color:rgba(240,235,224,.45);text-transform:uppercase}@media(max-width:600px){.live-context{top:82px;left:12px;min-width:190px;padding:9px 11px}}
 </style>
 </head>
 <body>
@@ -259,6 +261,7 @@
   <div class="brand-sub">HAY DEVELOPMENTS · Construction Digital Twin</div>
 </div>
 
+<div class="live-context"><div class="lc-top"><span class="lc-label">LIVE CONDITIONS · NEW CAPITAL</span><span class="lc-time" id="live-clock">--:--</span></div><div class="lc-meta"><span id="live-date">Loading…</span><span id="live-weather">Weather loading…</span></div><div class="lc-status" id="live-status">Connecting live weather</div><div class="lc-status" id="traffic-status">TRAFFIC · LIVE FEED NOT CONNECTED</div></div>
 <div class="hud kpi" id="kpi">
   <div class="kpi-card"><span class="kpi-label">Programme</span><span class="kpi-value" id="kpi-prog">—</span></div>
   <div class="kpi-card"><span class="kpi-label">Active plots</span><span class="kpi-value" id="kpi-plots">4</span></div>
@@ -393,8 +396,19 @@ function makeSky() {
     new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, depthWrite: false, fog: false })
   );
 }
-scene.add(makeSky());
+const skyDome=makeSky();scene.add(skyDome);
 scene.fog = new THREE.FogExp2(0xd9c9a8, 0.0016);
+
+
+/* LIVE CONDITIONS: Cairo time + Open-Meteo current weather */
+const SITE_LAT=30.01271,SITE_LON=31.69385,SITE_TZ='Africa/Cairo';
+const clockEl=document.getElementById('live-clock'),dateEl=document.getElementById('live-date'),weatherEl=document.getElementById('live-weather'),liveStatusEl=document.getElementById('live-status');
+function updateSiteClock(){const n=new Date();clockEl.textContent=new Intl.DateTimeFormat('en-GB',{timeZone:SITE_TZ,hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(n);dateEl.textContent=new Intl.DateTimeFormat('en-GB',{timeZone:SITE_TZ,weekday:'short',day:'2-digit',month:'short'}).format(n)}
+updateSiteClock();setInterval(updateSiteClock,1000);
+function weatherDescription(c){if(c===0)return'Clear';if([1,2,3].includes(c))return'Partly cloudy';if([45,48].includes(c))return'Fog';if([51,53,55,56,57].includes(c))return'Drizzle';if([61,63,65,66,67,80,81,82].includes(c))return'Rain';if([71,73,75,77,85,86].includes(c))return'Snow';if([95,96,99].includes(c))return'Thunderstorm';return'Current conditions'}
+function applyDayNight(day){const night=!day;sun.intensity=night?0.16:3.2;sun.color.setHex(night?0x9bb9e8:0xffe2b4);scene.children.forEach(o=>{if(o.isHemisphereLight)o.intensity=night?0.18:0.7;if(o.isAmbientLight)o.intensity=night?0.28:0.12});scene.fog.color.setHex(night?0x101a2b:0xd9c9a8);renderer.toneMappingExposure=night?0.72:1.05}
+async function refreshLiveWeather(){try{const u='https://api.open-meteo.com/v1/forecast?latitude='+SITE_LAT+'&longitude='+SITE_LON+'&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m&timezone=Africa%2FCairo';const r=await fetch(u,{cache:'no-store'});if(!r.ok)throw Error('Weather unavailable');const d=await r.json(),c=d.current;weatherEl.textContent=Math.round(c.temperature_2m)+'°C · '+weatherDescription(c.weather_code);liveStatusEl.textContent='FEELS '+Math.round(c.apparent_temperature)+'° · WIND '+Math.round(c.wind_speed_10m)+' KM/H';applyDayNight(Boolean(c.is_day))}catch(e){weatherEl.textContent='—°C';liveStatusEl.textContent='WEATHER FEED UNAVAILABLE';console.warn('[HAYY] weather:',e)}}
+refreshLiveWeather();setInterval(refreshLiveWeather,600000);
 
 /* ============================================================
    PROCEDURAL TEXTURES
