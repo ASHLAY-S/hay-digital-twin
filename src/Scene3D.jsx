@@ -68,13 +68,14 @@ export default function Scene3D() {
         const center = bounds.getCenter(new THREE.Vector3())
         const size = bounds.getSize(new THREE.Vector3())
         const span = Math.max(size.x, size.y, size.z, 1)
-        controls.target.copy(center)
+        // Frame the actual building geometry closer instead of showing the whole textured ground tile.
+        controls.target.set(center.x, center.y + span * 0.035, center.z)
         camera.near = Math.max(0.1, span / 10000)
         camera.far = span * 30
-        camera.position.set(center.x + span * 0.95, center.y + span * 0.72, center.z + span * 0.95)
+        camera.position.set(center.x + span * 0.48, center.y + span * 0.20, center.z + span * 0.48)
         camera.updateProjectionMatrix()
-        controls.minDistance = span * 0.08
-        controls.maxDistance = span * 8
+        controls.minDistance = span * 0.035
+        controls.maxDistance = span * 3
         controls.update()
         setModelState('ready')
       },
