@@ -759,6 +759,82 @@ for (let i = 0; i < 20; i++) {
 scene.add(tempGroup);
 
 /* ============================================================
+   BOULEVARD STREET LIFE — moving traffic and street furniture
+   ============================================================ */
+const trafficGroup = new THREE.Group();
+const trafficCars = [];
+const carPaints = [0x202a2d, 0xb9b7ad, 0x777d78, 0x9b3327, 0xd0c7b5, 0x31383b];
+const tireMat = new THREE.MeshStandardMaterial({ color: 0x171819, roughness: 0.95 });
+const wheelHubMat = new THREE.MeshStandardMaterial({ color: 0x8d908c, metalness: 0.72, roughness: 0.28 });
+const windowMat = new THREE.MeshPhysicalMaterial({ color: 0x26343a, metalness: 0.45, roughness: 0.18, clearcoat: 0.9 });
+const headlampMat = new THREE.MeshBasicMaterial({ color: 0xffe8b4 });
+const tailLampMat = new THREE.MeshBasicMaterial({ color: 0x9c2420 });
+function makeTrafficCar(color, scale = 1) {
+  const car = new THREE.Group();
+  const paint = new THREE.MeshStandardMaterial({ color, metalness: 0.48, roughness: 0.3 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.72, 4.5), paint);
+  body.position.y = 0.78; body.castShadow = true; car.add(body);
+  const hood = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.22, 1.0), paint);
+  hood.position.set(0, 1.12, -1.42); car.add(hood);
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.82, 2.05), windowMat);
+  cabin.position.set(0, 1.43, 0.28); cabin.castShadow = true; car.add(cabin);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.10, 1.78), paint);
+  roof.position.set(0, 1.88, 0.3); car.add(roof);
+  for (const x of [-1.08, 1.08]) for (const z of [-1.42, 1.42]) {
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.39, 0.39, 0.22, 16), tireMat);
+    wheel.rotation.z = Math.PI / 2; wheel.position.set(x, 0.48, z); wheel.castShadow = true; car.add(wheel);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.235, 12), wheelHubMat);
+    hub.rotation.z = Math.PI / 2; hub.position.copy(wheel.position); car.add(hub);
+  }
+  for (const x of [-0.72, 0.72]) {
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.16, 0.06), headlampMat);
+    head.position.set(x, 0.88, -2.27); car.add(head);
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.16, 0.06), tailLampMat);
+    tail.position.set(x, 0.88, 2.27); car.add(tail);
+  }
+  car.scale.setScalar(scale);
+  car.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  return car;
+}
+for (let i = 0; i < 12; i++) {
+  const direction = i % 2 === 0 ? 1 : -1;
+  const laneX = direction > 0 ? -5.2 : 5.2;
+  const car = makeTrafficCar(carPaints[i % carPaints.length], i % 5 === 0 ? 1.08 : 0.94);
+  car.position.set(laneX, 0, -185 + Math.floor(i / 2) * 62);
+  if (direction < 0) car.rotation.y = Math.PI;
+  car.userData.direction = direction;
+  car.userData.speed = 7.5 + (i % 4) * 1.25;
+  trafficGroup.add(car); trafficCars.push(car);
+}
+scene.add(trafficGroup);
+
+// Broken white lane separators and subtle curb strips.
+const laneDashMat = new THREE.MeshBasicMaterial({ color: 0xd8d0bd });
+for (let z = -190; z < 200; z += 18) {
+  const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 8), laneDashMat);
+  dash.rotation.x = -Math.PI / 2; dash.position.set(0, 0.045, z); scene.add(dash);
+}
+const curbMat = new THREE.MeshStandardMaterial({ color: 0xaaa393, roughness: 0.88 });
+for (const x of [-13.2, 13.2]) {
+  const curb = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.28, 400), curbMat);
+  curb.position.set(x, 0.14, 0); curb.castShadow = true; curb.receiveShadow = true; scene.add(curb);
+}
+
+// Warm pedestrian-scale streetlights along the promenade.
+const poleMat = new THREE.MeshStandardMaterial({ color: 0x333632, metalness: 0.72, roughness: 0.32 });
+const glowMat = new THREE.MeshBasicMaterial({ color: 0xffd49a });
+for (let z = -170; z <= 170; z += 34) {
+  for (const x of [-17.5, 17.5]) {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.15, 7.2, 10), poleMat);
+    pole.position.set(x, 3.6, z); pole.castShadow = true; scene.add(pole);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.12, 0.12), poleMat);
+    arm.position.set(x + (x < 0 ? 0.6 : -0.6), 7.0, z); scene.add(arm);
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.18, 0.38), glowMat);
+    lamp.position.set(x + (x < 0 ? 1.15 : -1.15), 6.92, z); scene.add(lamp);
+  }
+}
+
+/* ============================================================
    INTERACTION
    ============================================================ */
 const raycaster = new THREE.Raycaster();
@@ -965,6 +1041,11 @@ function animate() {
   }
 
   cranes.forEach((c, i) => { c.rotation.y += 0.0012 * (i % 2 === 0 ? 1 : -1); });
+  trafficCars.forEach(car => {
+    car.position.z += car.userData.direction * car.userData.speed * 0.016;
+    if (car.userData.direction > 0 && car.position.z > 205) car.position.z = -205;
+    if (car.userData.direction < 0 && car.position.z < -205) car.position.z = 205;
+  });
   sensorPositions.forEach(s => {
     const pulse = 0.5 + 0.5 * Math.sin(t * 2 + s.phase);
     s.g.scale.setScalar(1 + pulse * 0.4);
