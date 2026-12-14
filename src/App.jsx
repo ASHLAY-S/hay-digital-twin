@@ -9,7 +9,7 @@ export default function App() {
         <span className="status-dot" />
         <span>LIVE SIMULATION</span>
       </header>
-      <div className="simulation-footer">HAY DEVELOPMENTS <span>/</span> RIYADH, SAUDI ARABIA</div>
+      <div className="simulation-footer">HAY DEVELOPMENTS <span>/</span> NEW ADMINISTRATIVE CAPITAL, EGYPT</div>
     </main>
   )
 }
