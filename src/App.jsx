@@ -1,17 +1,15 @@
 import './App.css'
+import Scene3D from './Scene3D.jsx'
 
 export default function App() {
   return (
     <main className="simulation">
-      <iframe
-        className="simulation-frame"
-        src="/simulation.html"
-        title="HAY Developments — Boulevard Riyadh City Live Simulation"
-      />
+      <Scene3D />
       <header className="simulation-header">
         <span className="status-dot" />
         <span>LIVE SIMULATION</span>
       </header>
+      <div className="simulation-footer">HAY DEVELOPMENTS <span>/</span> RIYADH, SAUDI ARABIA</div>
     </main>
   )
 }
