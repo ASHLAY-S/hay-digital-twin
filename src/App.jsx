@@ -5,8 +5,8 @@ export default function App() {
     <main className="simulation">
       <iframe
         className="twin-frame"
-        src="/construction-twin.html"
-        title="HAY Developments interactive construction digital twin"
+        src="/photorealistic.html"
+        title="BLVD Business photorealistic 3D digital twin"
         allow="fullscreen"
       />
     </main>
