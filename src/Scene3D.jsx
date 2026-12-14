@@ -2,6 +2,25 @@ import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 
+const CENTER = { lat: 24.76841, lon: 46.60481 }
+const BOUNDS = { south: 24.7635, west: 46.5985, north: 24.7733, east: 46.6111 }
+
+function makeMaterial(color, roughness = 0.82, metalness = 0.05) {
+  return new THREE.MeshStandardMaterial({ color, roughness, metalness })
+}
+
+function project(lon, lat) {
+  const scale = 111320
+  return {
+    x: (lon - CENTER.lon) * scale * Math.cos(CENTER.lat * Math.PI / 180),
+    z: -(lat - CENTER.lat) * scale
+  }
+}
+
+function wayPoints(way, nodes) {
+  return (way.nodes || []).map(id => nodes.get(id)).filter(Boolean).map(n => project(n.lon, n.lat))
+}
+
 export default function Scene3D() {
   const mountRef = useRef(null)
 
@@ -10,325 +29,191 @@ export default function Scene3D() {
     if (!container) return
 
     const scene = new THREE.Scene()
-    scene.background = new THREE.Color(0x101514)
-    scene.fog = new THREE.Fog(0x101514, 90, 260)
+    scene.background = new THREE.Color('#171a18')
+    scene.fog = new THREE.Fog('#171a18', 850, 2200)
 
-    const camera = new THREE.PerspectiveCamera(
-      42,
-      container.clientWidth / container.clientHeight,
-      0.1,
-      1000
-    )
+    const camera = new THREE.PerspectiveCamera(42, container.clientWidth / container.clientHeight, 0.5, 5000)
+    camera.position.set(560, 430, 650)
 
-    camera.position.set(48, 35, 62)
-
-    const renderer = new THREE.WebGLRenderer({
-      antialias: true,
-      powerPreference: 'high-performance'
-    })
-
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75))
     renderer.setSize(container.clientWidth, container.clientHeight)
     renderer.shadowMap.enabled = true
     renderer.shadowMap.type = THREE.PCFSoftShadowMap
     renderer.outputColorSpace = THREE.SRGBColorSpace
     renderer.toneMapping = THREE.ACESFilmicToneMapping
-    renderer.toneMappingExposure = 1.15
-
+    renderer.toneMappingExposure = 1.12
     container.appendChild(renderer.domElement)
 
     const controls = new OrbitControls(camera, renderer.domElement)
-    controls.target.set(0, 5, 0)
+    controls.target.set(0, 12, 0)
     controls.enableDamping = true
-    controls.maxPolarAngle = Math.PI / 2.05
-    controls.minDistance = 20
-    controls.maxDistance = 120
+    controls.dampingFactor = 0.055
+    controls.maxPolarAngle = Math.PI / 2.02
+    controls.minDistance = 120
+    controls.maxDistance = 1500
 
-    // Lighting
-    const ambient = new THREE.HemisphereLight(
-      0xc6d8d1,
-      0x252b28,
-      2.0
-    )
-    scene.add(ambient)
-
-    const sun = new THREE.DirectionalLight(0xffd5a0, 3.2)
-    sun.position.set(-35, 65, 25)
+    scene.add(new THREE.HemisphereLight(0xd9dfdc, 0x34312b, 2.0))
+    const sun = new THREE.DirectionalLight(0xffdfbd, 3.0)
+    sun.position.set(-450, 700, 350)
     sun.castShadow = true
     sun.shadow.mapSize.set(2048, 2048)
-    sun.shadow.camera.left = -100
-    sun.shadow.camera.right = 100
-    sun.shadow.camera.top = 100
-    sun.shadow.camera.bottom = -100
+    sun.shadow.camera.left = -900
+    sun.shadow.camera.right = 900
+    sun.shadow.camera.top = 900
+    sun.shadow.camera.bottom = -900
     scene.add(sun)
 
-    // Materials
-    const groundMat = new THREE.MeshStandardMaterial({
-      color: 0x303a35,
-      roughness: 0.95
-    })
-
-    const roadMat = new THREE.MeshStandardMaterial({
-      color: 0x171c1a,
-      roughness: 0.9
-    })
-
-    const concreteMat = new THREE.MeshStandardMaterial({
-      color: 0x85877d,
-      roughness: 0.9
-    })
-
-    const glassMat = new THREE.MeshPhysicalMaterial({
-      color: 0x263d3b,
-      metalness: 0.35,
-      roughness: 0.22,
-      transparent: true,
-      opacity: 0.88
-    })
-
-    const buildingMat = new THREE.MeshStandardMaterial({
-      color: 0xb8ad98,
-      roughness: 0.72
-    })
-
-    // Ground
-    const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(300, 300),
-      groundMat
-    )
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400), makeMaterial('#77766e', 1))
     ground.rotation.x = -Math.PI / 2
-    ground.position.y = -0.15
+    ground.position.y = -2
     ground.receiveShadow = true
     scene.add(ground)
 
-    // Main boulevard road
-    function addBox(w, h, d, material, x, y, z) {
-      const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(w, h, d),
-        material
-      )
-      mesh.position.set(x, y, z)
-      mesh.castShadow = true
+    const base = new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800), makeMaterial('#5c5c55', 1))
+    base.rotation.x = -Math.PI / 2
+    base.position.y = -1
+    base.receiveShadow = true
+    scene.add(base)
+
+    const roadMat = makeMaterial('#292b29', 0.96)
+    const sidewalkMat = makeMaterial('#aaa69b', 0.95)
+    const buildingMats = [
+      makeMaterial('#b8ad9b'), makeMaterial('#c5b9a5'), makeMaterial('#8e918b'),
+      makeMaterial('#a69d8d'), makeMaterial('#777e7b'), makeMaterial('#c9c2b4')
+    ]
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: '#52615f', roughness: 0.24, metalness: 0.28,
+      clearcoat: 0.7, clearcoatRoughness: 0.2
+    })
+
+    function addRoad(points, width, material, y = 0.05) {
+      if (points.length < 2) return
+      const curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(p.x, y, p.z)))
+      const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, Math.max(12, points.length * 8), width / 2, 8, false), material)
       mesh.receiveShadow = true
       scene.add(mesh)
-      return mesh
     }
 
-    addBox(150, 0.12, 18, roadMat, 0, 0, 22)
-    addBox(150, 0.25, 3, concreteMat, 0, 0.05, 11.5)
-    addBox(150, 0.25, 3, concreteMat, 0, 0.05, 32.5)
+    function addBuilding(points, tags, index) {
+      if (points.length < 4) return
+      const shape = new THREE.Shape()
+      shape.moveTo(points[0].x, -points[0].z)
+      for (let i = 1; i < points.length; i++) shape.lineTo(points[i].x, -points[i].z)
+      shape.closePath()
 
-    // Road lane markings
-    const lineMat = new THREE.MeshBasicMaterial({ color: 0xd5c9a7 })
+      const levels = Number(tags['building:levels']) || Number(tags.levels) || 2
+      const taggedHeight = parseFloat(tags.height)
+      const height = Math.max(5, Math.min(95, taggedHeight || levels * 3.6))
+      const geometry = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false, curveSegments: 1 })
+      geometry.rotateX(-Math.PI / 2)
+      geometry.computeVertexNormals()
+      const material = buildingMats[index % buildingMats.length]
+      const building = new THREE.Mesh(geometry, material)
+      building.position.y = 0.1
+      building.castShadow = true
+      building.receiveShadow = true
+      scene.add(building)
 
-    for (let x = -70; x < 75; x += 12) {
-      const line = new THREE.Mesh(
-        new THREE.BoxGeometry(5, 0.035, 0.13),
-        lineMat
-      )
-      line.position.set(x, 0.13, 22)
-      scene.add(line)
-    }
-
-    // Main HAY-inspired contemporary building
-    const mainBuilding = new THREE.Group()
-    scene.add(mainBuilding)
-
-    addBox(30, 1.1, 19, buildingMat, 0, 0.55, -8)
-    addBox(30, 10, 18, glassMat, 0, 6, -8)
-    addBox(32, 0.7, 20, buildingMat, 0, 11.3, -8)
-
-    // Architectural vertical fins
-    const finMat = new THREE.MeshStandardMaterial({
-      color: 0xc5b69a,
-      metalness: 0.25,
-      roughness: 0.55
-    })
-
-    for (let x = -14; x <= 14; x += 2.4) {
-      addBox(0.28, 10, 0.5, finMat, x, 6, 1.2)
-    }
-
-    // Upper architectural volume
-    addBox(23, 5, 15, buildingMat, 2, 14.2, -8)
-    addBox(23.4, 0.25, 15.4, finMat, 2, 16.8, -8)
-
-    // Glazed storefront
-    addBox(27, 4, 0.18, glassMat, 0, 2.4, 1.15)
-
-    // Surrounding buildings
-    function createBuilding(x, z, w, h, d, color) {
-      const mat = new THREE.MeshStandardMaterial({
-        color,
-        roughness: 0.75
-      })
-
-      addBox(w, h, d, mat, x, h / 2, z)
-
-      const floors = Math.max(2, Math.floor(h / 3))
-      for (let i = 1; i < floors; i++) {
-        addBox(
-          w + 0.12,
-          0.12,
-          d + 0.12,
-          finMat,
-          x,
-          i * (h / floors),
-          z
-        )
-      }
-
-      const windowMat = new THREE.MeshStandardMaterial({
-        color: 0x344b49,
-        metalness: 0.25,
-        roughness: 0.3
-      })
-
-      for (let i = 0; i < Math.floor(w / 2.5); i++) {
-        addBox(
-          0.9,
-          h * 0.65,
-          0.08,
-          windowMat,
-          x - w / 2 + 1.4 + i * 2.5,
-          h * 0.52,
-          z + d / 2 + 0.06
-        )
+      // Recessed-looking roof cap and a restrained glazed frontage.
+      const box = new THREE.Box3().setFromPoints(points.map(p => new THREE.Vector3(p.x, 0, p.z)))
+      const width = box.max.x - box.min.x
+      const depth = box.max.z - box.min.z
+      if (width > 14 && depth > 10) {
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(width * 0.94, 0.45, depth * 0.94), makeMaterial('#d0c7b7', 0.78))
+        roof.position.set((box.min.x + box.max.x) / 2, height + 0.18, (box.min.z + box.max.z) / 2)
+        roof.castShadow = true
+        scene.add(roof)
       }
     }
 
-    createBuilding(-34, -12, 17, 25, 16, 0x8b9085)
-    createBuilding(34, -15, 19, 31, 18, 0x9d9686)
-    createBuilding(-55, -24, 18, 17, 18, 0x777e75)
-    createBuilding(56, -28, 22, 22, 20, 0x8e9388)
-    createBuilding(-38, 0, 13, 14, 12, 0xaaa18e)
-    createBuilding(43, 2, 15, 19, 13, 0x99917f)
-
-    // Trees
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x554333 })
-    const leavesMat = new THREE.MeshStandardMaterial({
-      color: 0x435b43,
-      roughness: 1
-    })
-
-    function createTree(x, z, scale = 1) {
-      const trunk = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.18 * scale, 0.28 * scale, 2.3 * scale, 8),
-        trunkMat
-      )
-      trunk.position.set(x, 1.15 * scale, z)
-      trunk.castShadow = true
-      scene.add(trunk)
-
-      const crown = new THREE.Mesh(
-        new THREE.SphereGeometry(1.5 * scale, 10, 8),
-        leavesMat
-      )
-      crown.position.set(x, 3 * scale, z)
-      crown.castShadow = true
-      scene.add(crown)
+    function addFallbackDistrict() {
+      // Only used if the public map service is unavailable.
+      const blocks = [
+        [-220, -160, 105, 62, 24], [-70, -220, 90, 70, 35],
+        [115, -165, 115, 65, 29], [260, -80, 90, 82, 18],
+        [-260, 60, 90, 72, 20], [-70, 110, 125, 80, 31],
+        [115, 105, 110, 70, 25], [275, 180, 95, 75, 22]
+      ]
+      blocks.forEach(([x,z,w,d,h], i) => {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), buildingMats[i % buildingMats.length])
+        mesh.position.set(x,h/2,z)
+        mesh.castShadow = true
+        mesh.receiveShadow = true
+        scene.add(mesh)
+      })
     }
 
-    for (let x = -65; x <= 65; x += 10) {
-      createTree(x, 7, 0.9)
-      createTree(x, 37, 0.85)
-    }
-
-    // Cars
-    const cars = []
-    const carColors = [0xd8d2c4, 0x222b2a, 0x8d8d80, 0x6d766c]
-
-    for (let i = 0; i < 9; i++) {
-      const car = new THREE.Group()
-
-      const body = new THREE.Mesh(
-        new THREE.BoxGeometry(3.5, 1, 1.65),
-        new THREE.MeshStandardMaterial({
-          color: carColors[i % carColors.length],
-          metalness: 0.25,
-          roughness: 0.35
+    let disposed = false
+    const query = `[out:json][timeout:25];(way["building"](${BOUNDS.south},${BOUNDS.west},${BOUNDS.north},${BOUNDS.east});way["highway"](${BOUNDS.south},${BOUNDS.west},${BOUNDS.north},${BOUNDS.east}););out body;>;out skel qt;`
+    fetch('https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(query))
+      .then(response => {
+        if (!response.ok) throw new Error('Map data request failed')
+        return response.json()
+      })
+      .then(data => {
+        if (disposed) return
+        const nodes = new Map(data.elements.filter(e => e.type === 'node').map(n => [n.id, n]))
+        const ways = data.elements.filter(e => e.type === 'way')
+        let buildingCount = 0
+        ways.forEach((way, index) => {
+          const points = wayPoints(way, nodes)
+          if (way.tags?.building && points.length >= 4) {
+            addBuilding(points, way.tags, buildingCount++)
+          } else if (way.tags?.highway && points.length >= 2) {
+            const highway = way.tags.highway
+            const width = ['motorway','trunk','primary'].includes(highway) ? 13 :
+              ['secondary','tertiary'].includes(highway) ? 8 :
+              ['residential','unclassified'].includes(highway) ? 5 : 2.5
+            addRoad(points, width, roadMat, 0.04 + (index % 3) * 0.002)
+          }
         })
-      )
-      body.position.y = 0.8
-      body.castShadow = true
-      car.add(body)
-
-      const cabin = new THREE.Mesh(
-        new THREE.BoxGeometry(1.8, 0.75, 1.35),
-        glassMat
-      )
-      cabin.position.set(-0.1, 1.55, 0)
-      car.add(cabin)
-
-      car.position.set(-70 + i * 17, 0, 19.5)
-      scene.add(car)
-      cars.push(car)
-    }
-
-    // Subtle warm lights along the boulevard
-    const lampMat = new THREE.MeshStandardMaterial({
-      color: 0x333b36,
-      metalness: 0.6
-    })
-
-    const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffd49a })
-
-    for (let x = -60; x <= 60; x += 20) {
-      const pole = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.07, 0.1, 5, 8),
-        lampMat
-      )
-      pole.position.set(x, 2.5, 9)
-      scene.add(pole)
-
-      const bulb = new THREE.Mesh(
-        new THREE.SphereGeometry(0.22, 8, 8),
-        bulbMat
-      )
-      bulb.position.set(x, 5.1, 9)
-      scene.add(bulb)
-    }
-
-    // Camera target
-    controls.target.set(0, 6, 0)
-    controls.update()
-
-    let animationId
-
-    function animate() {
-      animationId = requestAnimationFrame(animate)
-
-      cars.forEach((car) => {
-        car.position.x += 0.11
-        if (car.position.x > 78) car.position.x = -78
+        if (buildingCount === 0) addFallbackDistrict()
+      })
+      .catch(() => {
+        if (!disposed) addFallbackDistrict()
       })
 
+    // Fine-grain plaza paving grid, kept subtle so the geometry remains the focus.
+    const grid = new THREE.GridHelper(1700, 85, 0x77766e, 0x77766e)
+    grid.position.y = -1.85
+    grid.material.transparent = true
+    grid.material.opacity = 0.12
+    scene.add(grid)
+
+    controls.update()
+    let animationId
+    const animate = () => {
+      animationId = requestAnimationFrame(animate)
       controls.update()
       renderer.render(scene, camera)
     }
-
     animate()
 
     const resizeObserver = new ResizeObserver(() => {
       const width = container.clientWidth
       const height = container.clientHeight
       if (!width || !height) return
-
       camera.aspect = width / height
       camera.updateProjectionMatrix()
       renderer.setSize(width, height)
     })
-
     resizeObserver.observe(container)
 
     return () => {
+      disposed = true
       cancelAnimationFrame(animationId)
       resizeObserver.disconnect()
       controls.dispose()
+      scene.traverse(object => {
+        if (object.geometry) object.geometry.dispose()
+        if (object.material) {
+          if (Array.isArray(object.material)) object.material.forEach(m => m.dispose())
+          else object.material.dispose()
+        }
+      })
       renderer.dispose()
-      if (container.contains(renderer.domElement)) {
-        container.removeChild(renderer.domElement)
-      }
+      if (container.contains(renderer.domElement)) container.removeChild(renderer.domElement)
     }
   }, [])
 
