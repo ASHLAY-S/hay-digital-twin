@@ -1,10 +1,13 @@
 import './App.css'
-import Scene3D from './Scene3D'
 
 export default function App() {
   return (
     <main className="simulation">
-      <Scene3D />
+      <iframe
+        className="simulation-frame"
+        src="/simulation.html"
+        title="HAY Developments — Boulevard Riyadh City Live Simulation"
+      />
       <header className="simulation-header">
         <span className="status-dot" />
         <span>LIVE SIMULATION</span>
